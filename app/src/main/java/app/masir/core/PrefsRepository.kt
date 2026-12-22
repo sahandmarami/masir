@@ -32,6 +32,21 @@ class PrefsRepository(context: Context) {
         get() = sp.getBoolean(KEY_SPLIT, true)
         set(value) = sp.edit().putBoolean(KEY_SPLIT, value).apply()
 
+    /** اتصال خودکار هنگام باز شدن اپ. */
+    var autoConnect: Boolean
+        get() = sp.getBoolean(KEY_AUTO, false)
+        set(value) = sp.edit().putBoolean(KEY_AUTO, value).apply()
+
+    /** حالت اسپلیت تونلینگ واقعی: "exclude" (این اپ‌ها مستقیم بروند) یا "include" (فقط این اپ‌ها از تونل). */
+    var splitMode: String
+        get() = sp.getString(KEY_SPLIT_MODE, "exclude") ?: "exclude"
+        set(value) = sp.edit().putString(KEY_SPLIT_MODE, value).apply()
+
+    /** اپ‌های انتخاب‌شده برای اسپلیت تونلینگ. */
+    var splitApps: Set<String>
+        get() = sp.getStringSet(KEY_SPLIT_APPS, emptySet()) ?: emptySet()
+        set(value) = sp.edit().putStringSet(KEY_SPLIT_APPS, value).apply()
+
     /** حساب WARP ثبت‌شده (id + کلیدها) — فقط روی همین دستگاه. */
     var warpAccount: String?
         get() = sp.getString(KEY_WARP, null)
@@ -42,6 +57,11 @@ class PrefsRepository(context: Context) {
         get() = sp.getString(KEY_LASTGOOD, null)
         set(value) = sp.edit().putString(KEY_LASTGOOD, value).apply()
 
+    /** آخرین پورت WARP که جواب داد — دفعهٔ بعد اول همین امتحان می‌شود. */
+    var warpLastGoodPort: Int
+        get() = sp.getInt(KEY_WARP_PORT, 0)
+        set(value) = sp.edit().putInt(KEY_WARP_PORT, value).apply()
+
     companion object {
         private const val KEY_LANG = "lang"
         private const val KEY_SMART = "smart_mode"
@@ -49,7 +69,11 @@ class PrefsRepository(context: Context) {
         private const val KEY_KILL = "kill_switch"
         private const val KEY_ADS = "adblock"
         private const val KEY_SPLIT = "split_tunnel"
+        private const val KEY_AUTO = "auto_connect"
+        private const val KEY_SPLIT_MODE = "split_mode"
+        private const val KEY_SPLIT_APPS = "split_apps"
         private const val KEY_WARP = "warp_account"
         private const val KEY_LASTGOOD = "last_good_engine"
+        private const val KEY_WARP_PORT = "warp_last_good_port"
     }
 }

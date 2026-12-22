@@ -17,7 +17,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * قلب مسیر: کاربر فقط «در حال اتصال…» را می‌بیند و در پایان یا «متصل» یا یک پیام صادقانهٔ شکست.
- * همهٔ تلاش‌های میانی پشت صحنه است — ترتیب هوشمند، پروب دادهٔ واقعی، تعویض بی‌سروصدا.
+ * هر موتور چند بار با تنظیمات متفاوت (چرخش پورت برای دور زدن فیلتر UDP) امتحان می‌شود؛
+ * پروب فقط به «دادهٔ واقعی» اعتماد می‌کند.
  */
 class FailoverController(
     private val registry: EngineRegistry,
@@ -39,7 +40,13 @@ class FailoverController(
         data class Failed(val detailFa: String, val detailEn: String) : MasirState
     }
 
-    data class Stats(val rx: Long, val tx: Long, val startedAt: Long = 0)
+    data class Stats(
+        val rx: Long = 0,
+        val tx: Long = 0,
+        val rxRate: Long = 0,
+        val txRate: Long = 0,
+        val startedAt: Long = 0,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow<MasirState>(MasirState.Idle)
@@ -48,11 +55,10 @@ class FailoverController(
     private val _traceVersion = MutableStateFlow(0)
     val traceVersion: StateFlow<Int> = _traceVersion.asStateFlow()
 
-    private val _stats = MutableStateFlow(Stats(0, 0))
+    private val _stats = MutableStateFlow(Stats())
     val stats: StateFlow<Stats> = _stats.asStateFlow()
 
     private var current: MasirEngine? = null
-    private var session: Job? = null
     private var connectedAt = 0L
     private var monitorJob: Job? = null
     private var statsJob: Job? = null
@@ -74,45 +80,62 @@ class FailoverController(
         var lastFailEn = "No path was reachable"
 
         for (engine in order) {
-            val labelFa = "تلاش با «${engine.info.titleFa}»"
-            val labelEn = "Trying “${engine.info.titleEn}”"
-            _state.value = MasirState.Connecting(engine.info.id, labelFa, labelEn)
-            traceEngine(engine, "در حال اتصال", "connecting")
-            try {
-                withContext(Dispatchers.IO) { engine.prepare() }
-                withContext(Dispatchers.IO) { engine.start(if (engine.info.supportsLocation) requested else null) }
-
-                _state.value = MasirState.Connecting(engine.info.id, "بررسی دادهٔ واقعی…", "checking real traffic…")
-                var ok = false
-                repeat(PROBE_ATTEMPTS) {
-                    if (withContext(Dispatchers.IO) { engine.probe() }) ok = true
-                    else delay(PROBE_INTERVAL_MS)
-                }
-                if (!ok) throw IllegalStateException("probe failed")
-
-                // ✅ متصل
-                current = engine
-                connectedAt = System.currentTimeMillis()
-                prefs.lastGoodEngine = engine.info.id
-                val locFa = requested?.titleFa ?: "خودکار"
-                val locEn = requested?.titleEn ?: "Auto"
-                traceEngine(engine, "متصل", "connected", ok = true)
-                _state.value = MasirState.Connected(
-                    engine.info.id, engine.info.titleFa, engine.info.titleEn, locFa, locEn,
+            var attempt = 1
+            while (attempt <= ATTEMPTS_PER_ENGINE) {
+                val attemptFa = if (attempt > 1) " (تلاش $attempt)" else ""
+                val attemptEn = if (attempt > 1) " (attempt $attempt)" else ""
+                _state.value = MasirState.Connecting(
+                    engine.info.id,
+                    "تلاش با «${engine.info.titleFa}»$attemptFa",
+                    "Trying “${engine.info.titleEn}”$attemptEn",
                 )
-                _stats.value = Stats(0, 0, connectedAt)
-                startJobs()
-                return
-            } catch (e: Exception) {
-                lastFailFa = "«${engine.info.titleFa}» جواب نداد"
-                lastFailEn = "“${engine.info.titleEn}” failed"
-                traceEngine(engine, "جواب نداد${e.message?.let { " — $it" } ?: ""}", "failed${e.message?.let { " — $it" } ?: ""}", ok = false)
-                runCatching { engine.stop() }
+                traceEngine(engine, "اتصال$attemptFa", "connecting$attemptFa")
+                try {
+                    withContext(Dispatchers.IO) { engine.prepare() }
+                    withContext(Dispatchers.IO) { engine.start(if (engine.info.supportsLocation) requested else null) }
+
+                    _state.value = MasirState.Connecting(engine.info.id, "بررسی دادهٔ واقعی…", "checking real traffic…")
+                    var ok = false
+                    repeat(PROBE_ATTEMPTS) {
+                        if (withContext(Dispatchers.IO) { engine.probe() }) ok = true
+                        else delay(PROBE_INTERVAL_MS)
+                    }
+                    if (!ok) throw IllegalStateException("probe failed")
+
+                    // ✅ متصل
+                    current = engine
+                    connectedAt = System.currentTimeMillis()
+                    prefs.lastGoodEngine = engine.info.id
+                    val locFa = requested?.titleFa ?: "خودکار"
+                    val locEn = requested?.titleEn ?: "Auto"
+                    traceEngine(engine, "متصل", "connected", ok = true)
+                    _state.value = MasirState.Connected(
+                        engine.info.id, engine.info.titleFa, engine.info.titleEn, locFa, locEn,
+                    )
+                    _stats.value = Stats(startedAt = connectedAt)
+                    startJobs()
+                    return
+                } catch (e: Exception) {
+                    lastFailFa = "«${engine.info.titleFa}» جواب نداد"
+                    lastFailEn = "“${engine.info.titleEn}” failed"
+                    traceEngine(
+                        engine,
+                        "جواب نداد${e.message?.let { " — $it" } ?: ""}",
+                        "failed${e.message?.let { " — $it" } ?: ""}",
+                        ok = false,
+                    )
+                    runCatching { engine.stop() }
+                }
+                attempt++
+                if (attempt <= ATTEMPTS_PER_ENGINE && !prefs.smartMode) {
+                    traceGlobal(
+                        "حالت هوشمند خاموش است؛ چرخش پورت ادامه دارد",
+                        "Smart mode is OFF; port rotation continues",
+                    )
+                }
+                delay(RETRY_DELAY_MS)
             }
-            if (!prefs.smartMode) {
-                traceGlobal("حالت هوشمند خاموش است؛ فقط مسیر اصلی امتحان می‌شود", "Smart mode is OFF; only the primary path is tried")
-                break
-            }
+            if (!prefs.smartMode) break
         }
         _state.value = MasirState.Failed(lastFailFa, lastFailEn)
         shutdownInternal()
@@ -127,7 +150,7 @@ class FailoverController(
             if (state is MasirState.Connected) {
                 var ok = withContext(Dispatchers.IO) { engine.probe() }
                 if (!ok) {
-                    // مثل Aimobix: یک شکستِ تک تونل را نکشد
+                    // یک شکستِ تک‌لحظه‌ای را نکش؛ دو بار دیگر بپرس
                     repeat(2) {
                         delay(PROBE_INTERVAL_MS)
                         ok = withContext(Dispatchers.IO) { engine.probe() }
@@ -154,7 +177,6 @@ class FailoverController(
     private fun shutdownInternal() {
         monitorJob?.cancel(); monitorJob = null
         statsJob?.cancel(); statsJob = null
-        session?.cancel(); session = null
         current?.let { runCatching { scope.launch { withContext(Dispatchers.IO) { it.stop() } } } }
         current = null
     }
@@ -162,10 +184,16 @@ class FailoverController(
     private fun startJobs() {
         monitorJob = scope.launch { monitorLoop() }
         statsJob = scope.launch {
+            var prevRx = 0L
+            var prevTx = 0L
+            var first = true
             while (isActive) {
                 val engine = current ?: return@launch
                 val s = withContext(Dispatchers.IO) { engine.stats() }
-                _stats.value = Stats(s[0], s[1], connectedAt)
+                val rxRate = if (first || s[0] < prevRx) 0L else s[0] - prevRx
+                val txRate = if (first || s[1] < prevTx) 0L else s[1] - prevTx
+                prevRx = s[0]; prevTx = s[1]; first = false
+                _stats.value = Stats(s[0], s[1], rxRate, txRate, connectedAt)
                 delay(1000)
             }
         }
@@ -187,5 +215,9 @@ class FailoverController(
         const val PROBE_ATTEMPTS = 3
         const val PROBE_INTERVAL_MS = 4000L
         const val MONITOR_INTERVAL_MS = 15000L
+
+        /** برای هر موتور: ۴ تلاش (چرخش پورت 2408→500→1701→4500 در موتور WARP). */
+        const val ATTEMPTS_PER_ENGINE = 4
+        const val RETRY_DELAY_MS = 800L
     }
 }

@@ -19,13 +19,16 @@ import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * موتور واقعی نسخهٔ 0.1: تونل WireGuard به WARP کلادفلر.
  * ثبت‌نام دستگاه ناشناس است (نه پنل، نه لاگین) و کلیدها فقط روی همین دستگاه می‌مانند.
- * تعهد پروژه به «بدون کلادفلر» دربارهٔ پنل/وورکر بود؛ WARP موتور یار کمکی است و
- * هیچ حساب، توکن پنل یا وابستگی ورکری ندارد.
+ *
+ * ضدفیلتر: کلاینت رسمی روی چند پورت UDP سرویس می‌دهد (2408/500/1701/4500).
+ * در شبکه‌هایی که یکی از پورت‌ها را می‌بوسند، مسیر به‌صورت خودکار روی
+ * پورت بعدی می‌پرد (port-hop) و پورتِ جواب‌داده برای دفعهٔ بعد اول امتحان می‌شود.
  */
 class WarpEngine(
     private val context: Context,
@@ -38,16 +41,18 @@ class WarpEngine(
         titleFa = "WARP کلادفلر",
         titleEn = "Cloudflare WARP",
         supportsLocation = false,
-        noteFa = "بدون ثبت‌نام کار می‌کند؛ انتخاب کشور ندارد (خودکار).",
-        noteEn = "Works with no signup; no country selection (auto).",
+        noteFa = "بدون ثبت‌نام کار می‌کند؛ با چرخش پورت UDP ضدفیلتر.",
+        noteEn = "Works with no signup; UDP port-hopping for filtered networks.",
         available = true,
         priority = 20,
     )
 
     private var tunnel: Tunnel? = null
+    private var attemptCounter = 0
+    private var activePort = 0
 
     private val backend: GoBackend
-        get() = MasirApp.backend
+        get() = MasirApp.backend ?: throw IllegalStateException("engine init failed")
 
     /** اگر کاربر هنوز اجازهٔ VPN نداده، اینتنت رضایت را برمی‌گرداند. */
     fun consentIntent(): Intent? = GoBackend.VpnService.prepare(context)
@@ -65,22 +70,38 @@ class WarpEngine(
 
     override suspend fun start(location: VpnLocation?) = withContext(Dispatchers.IO) {
         val account = prefs.warpAccount?.let(::parseAccount) ?: throw IllegalStateException("no registration")
-        val iface = com.wireguard.config.Interface.Builder()
+
+        // چرخش پورت: پورتِ موفق قبلی اول؛ بعد بقیه به ترتیب
+        val lastGood = prefs.warpLastGoodPort
+        val candidates = (if (lastGood > 0 && account.ports.contains(lastGood)) intArrayOf(lastGood) else IntArray(0)) +
+            account.ports.filter { it != lastGood }.toIntArray()
+        val port = candidates[attemptCounter % candidates.size]
+        attemptCounter++
+        activePort = port
+
+        val ifaceBuilder = com.wireguard.config.Interface.Builder()
             .addAddress(InetNetwork.parse("${account.v4}/32"))
             .addAddress(InetNetwork.parse("${account.v6}/128"))
             .addDnsServer(java.net.InetAddress.getByName("1.1.1.1"))
             .addDnsServer(java.net.InetAddress.getByName("8.8.8.8"))
             .setMtu(1280)
             .setKeyPair(KeyPair(account.private))
-            .build()
+
+        // اسپلیت تونلینگ واقعی روی همهٔ اپ‌های نصب‌شده
+        val apps = prefs.splitApps
+        if (apps.isNotEmpty()) {
+            if (prefs.splitMode == "include") ifaceBuilder.includeApplications(apps)
+            else ifaceBuilder.excludeApplications(apps)
+        }
+
         val peer = com.wireguard.config.Peer.Builder()
             .setPublicKey(Key.fromBase64(account.peerKey))
             .addAllowedIp(InetNetwork.parse("0.0.0.0/0"))
             .addAllowedIp(InetNetwork.parse("::/0"))
-            .setEndpoint(InetEndpoint.parse("${account.endpointIp}:${account.endpointPort}"))
+            .setEndpoint(InetEndpoint.parse("${account.endpointIp}:$port"))
             .setPersistentKeepalive(25)
             .build()
-        val config = Config.Builder().setInterface(iface).addPeer(peer).build()
+        val config = Config.Builder().setInterface(ifaceBuilder.build()).addPeer(peer).build()
 
         val t = object : Tunnel {
             override fun getName() = "masir-warp"
@@ -102,7 +123,13 @@ class WarpEngine(
     override fun stats(): LongArray {
         val t = tunnel ?: return longArrayOf(0, 0)
         val st = runCatching { backend.getStatistics(t) }.getOrNull()
-        return longArrayOf(st?.totalRx() ?: 0L, st?.totalTx() ?: 0L)
+        val rx = st?.totalRx() ?: 0L
+        val tx = st?.totalTx() ?: 0L
+        // اگر داده واقعی در جریان است، این پورت «جواب می‌دهد»؛ برای اتصال بعدی اول امتحانش کن
+        if (tx > 0 && activePort > 0 && prefs.warpLastGoodPort != activePort) {
+            prefs.warpLastGoodPort = activePort
+        }
+        return longArrayOf(rx, tx)
     }
 
     // ---------- ثبت‌نام دستگاه ناشناس ----------
@@ -113,18 +140,22 @@ class WarpEngine(
         val v6: String,
         val peerKey: String,
         val endpointIp: String,
-        val endpointPort: Int,
+        val ports: IntArray,
     )
 
     private fun parseAccount(raw: String): Account {
         val o = JSONObject(raw)
+        val portsJson = o.optJSONArray("ports")
+        val ports = if (portsJson != null && portsJson.length() > 0)
+            IntArray(portsJson.length()) { portsJson.optInt(it, 2408) }
+        else DEFAULT_PORTS
         return Account(
             private = Key.fromBase64(o.getString("priv")),
             v4 = o.getString("v4"),
             v6 = o.getString("v6"),
             peerKey = o.getString("peer"),
             endpointIp = o.getString("ip"),
-            endpointPort = o.getInt("port"),
+            ports = ports,
         )
     }
 
@@ -161,9 +192,11 @@ class WarpEngine(
         val addresses = cfg.getJSONObject("interface").getJSONObject("addresses")
         val peer = cfg.getJSONArray("peers").getJSONObject(0)
         val endpoint = peer.getJSONObject("endpoint")
-        // endpoint.v4 مثل "162.159.192.8:0" است؛ پورت واقعی در ports[] (مثلاً 2408)
-        val ports = endpoint.optJSONArray("ports")
-        val port = if (ports != null && ports.length() > 0) ports.optInt(0, 2408) else 2408
+        // endpoint.v4 مثل "162.159.192.8:0" است؛ پورت‌های واقعی در ports[] (2408/500/1701/4500)
+        val portsJson = endpoint.optJSONArray("ports")
+        val ports = if (portsJson != null && portsJson.length() > 0)
+            IntArray(portsJson.length()) { portsJson.optInt(it, 2408) }
+        else DEFAULT_PORTS
         val v4ep = endpoint.optString("v4", "162.159.192.1:0")
         val ip = if (v4ep.contains(".")) v4ep.substringBefore(":") else "162.159.192.1"
         val acc = JSONObject().apply {
@@ -172,7 +205,7 @@ class WarpEngine(
             put("v6", addresses.getString("v6"))
             put("peer", peer.getString("public_key"))
             put("ip", ip)
-            put("port", port)
+            put("ports", JSONArray().also { a -> ports.forEach { a.put(it) } })
         }
         prefs.warpAccount = acc.toString()
     }
@@ -180,5 +213,8 @@ class WarpEngine(
     companion object {
         // نسخهٔ عمومی کلاینت 1.1.1.1 — همان مسیری که کلاینت رسمی و ابزارهای متن‌باز استفاده می‌کنند
         const val REG_URL = "https://api.cloudflareclient.com/v0a2158/reg"
+
+        /** پورت‌های استاندارد سرویس WARP — اگر پاسخ API فاقد فهرست بود. */
+        val DEFAULT_PORTS = intArrayOf(2408, 500, 1701, 4500)
     }
 }

@@ -47,6 +47,9 @@ data class VpnLocation(
     val titleEn: String,
     /** سرورهای این کشور توسط سرویس‌دهنده قرنطینه شده‌اند. */
     val disabled: Boolean = false,
+    /** میزبان سرور واقعی برای پینگ (از snapshot رسمی موزیلا). */
+    val serverHost: String? = null,
+    val serverPort: Int = 443,
 ) {
     val flagEmoji: String
         get() = countryCode.map { Character.toChars(0x1F1E6 + (it.code - 65)) }.joinToString("")

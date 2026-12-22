@@ -6,23 +6,26 @@
 
 [English](#masir) · دانلود: [Releases](../../releases) · سند معماری: `docs/masir-architecture.pdf`
 
-## وضعیت نسخهٔ 0.1.0 — صادقانه
+## وضعیت نسخهٔ 0.1.1 — صادقانه
 
 | موتور | وضعیت | توضیح |
 |---|---|---|
-| **WARP کلادفلر** | ✅ **واقعی و فعال** | تونل WireGuard با هستهٔ GoBackend؛ ثبت‌نام ناشناس دستگاه از API رسمی کلاینت 1.1.1.1 — نه پنل، نه وورکر، نه لاگین |
+| **WARP کلادفلر** | ✅ **واقعی و فعال** | تونل WireGuard با هستهٔ GoBackend؛ ثبت‌نام ناشناس دستگاه از API رسمی کلاینت 1.1.1.1 — نه پنل، نه وورکر، نه لاگین. **ضدفیلتر: چرخش خودکار پورت UDP (2408→500→1701→4500)** |
 | **تونل موزیلا** (MASQUE روی Fastly، ۳۳ کشور) | 🔜 نسخهٔ 0.2 | لاگین فایرفاکس مجاز است؛ هستهٔ MASQUE در نسخهٔ بعد بسته می‌شود |
 | **Xray** (VLESS/REALITY) | 🔜 نسخهٔ 0.3 | ورود کانفیگ/اشتراک + هستهٔ Go («حالت سخت») |
 
 مسئولیت‌پذیری: اپی که وانمود کند وصل است و نیست، دقیقاً همان چیزی است که مسیر **نیست**. پروب سلامت فقط با «دادهٔ واقعی» (استعلام DoH روی تونل) داوری می‌کند و اگر هیچ مسیری وصل نشد، صادقانه می‌گوید.
 
-## قابلیت‌های نسخهٔ 0.1
+## قابلیت‌های نسخهٔ 0.1.1
 
-- ✅ یک دکمه؛ حالت‌های قطع/در حال اتصال/متصل با رنگ (کهربایی/فیروزه‌ای)
-- ✅ **failover خودکار**: ترتیب هوشمند موتورها + پروب سه‌مرحله‌ای + تعویض بی‌سروصدا در اتصال پایدار
+- ✅ یک دکمه؛ حالت‌های قطع/در حال اتصال/متصل با رنگ (کهربایی/فیروزه‌ای) + **سرعت لحظه‌ای دانلود/آپلود**
+- ✅ **failover خودکار**: ترتیب هوشمند موتورها + پروب سه‌مرحله‌ای + تعویض بی‌سروصدا + **۴ تلاش با چرخش پورت** برای هر مسیر
 - ✅ **کارت «مسیری که امتحان شد»**: ردیابی گام‌به‌گام شفاف اتصال
-- ✅ لیست ۳۳ لوکیشن رسمی موزیلا (snapshot) با تشخیص سرورهای قرنطینه‌شده (مالزی → «غیرفعال»)
-- ✅ حالت هوشمند (قابل خاموش‌کردن)، DNS رمزگذاری‌شده، Kill Switch و بلاک تبلیغات/جداسازی (پرچم‌های 0.2)
+- ✅ **۳۳ لوکیشن با پرچم + پینگ واقعی** (زمان دست‌دادن TCP به سرور رسمی همان کشور؛ سبز/زرد/قرمز) + جست‌وجو و مرتب‌سازی بر اساس پینگ — الگوی Armenia VPN، ولی با دادهٔ واقعی نه ساختگی
+- ✅ **اسپلیت تونلینگ واقعی روی اپ‌ها**: انتخاب اپ‌های نصب‌شده (خارج از تونل / فقط در تونل) — همان قابلیتِ اپ رسمی WireGuard
+- ✅ **کلید قطع اضطراری** + دکمهٔ مستقیم تنظیم Always-on VPN اندروید (قطع کامل اینترنت هنگام افت تونل)
+- ✅ **اتصال خودکار** هنگام باز شدن اپ (قابل خاموش‌کردن)
+- ✅ حالت هوشمند، DNS رمزگذاری‌شده، بلاک تبلیغات و مسیرهای داخلی (پرچم‌های 0.2)
 - ✅ رابط فارسی RTL پیش‌فرض + انگلیسی، با یک ضربه جابه‌جا می‌شوند
 - ✅ هیچ آنالیتیکس، هیچ سرور واسطی؛ کلیدها فقط روی دستگاه (SharedPreferences)
 
@@ -63,7 +66,7 @@ Cores (MASQUE · wireguard-go · Xray core) → Android VpnService (TUN)
 
 ---
 
-<div dir="ltr">
+<div dir=”ltr”>
 
 # Masir
 
@@ -71,23 +74,26 @@ Cores (MASQUE · wireguard-go · Xray core) → Android VpnService (TUN)
 
 [فارسی](#مسیر-masir) · Download: [Releases](../../releases) · Architecture doc: `docs/masir-architecture.pdf`
 
-## v0.1.0 status — honest
+## v0.1.1 status — honest
 
 | Engine | Status | Notes |
 |---|---|---|
-| **Cloudflare WARP** | ✅ **real & live** | WireGuard tunnel via the GoBackend; anonymous device registration against the official 1.1.1.1 client API — no panel, no workers, no login |
+| **Cloudflare WARP** | ✅ **real & live** | WireGuard tunnel via the GoBackend; anonymous device registration against the official 1.1.1.1 client API. **Anti-censorship: automatic UDP port hopping (2408→500→1701→4500)** |
 | **Mozilla tunnel** (MASQUE on Fastly, 33 countries) | 🔜 v0.2 | Firefox login is allowed by design; the MASQUE core ships in the next release |
 | **Xray** (VLESS/REALITY) | 🔜 v0.3 | Config/subscription import + Go core (“hard mode”) |
 
 We do not fake connectivity. The health probe only trusts **real data** (a DoH query through the tunnel); if no path works, the app says so.
 
-## v0.1 features
+## v0.1.1 features
 
-- ✅ One button; disconnected / connecting / connected shown by color (amber / teal)
-- ✅ **Automatic failover**: smart engine ordering + 3-attempt probe + silent switching on a live session
+- ✅ One button; state shown by color (amber / teal) + **live download/upload speed**
+- ✅ **Automatic failover**: smart engine ordering + 3-attempt probe + silent switching + **4 attempts with port rotation** per path
 - ✅ **“Paths that were tried” card**: transparent, step-by-step connect trace
-- ✅ All 33 official Mozilla locations (snapshot) with quarantined-server detection (Malaysia → disabled)
-- ✅ Smart mode (toggleable), encrypted DNS, kill switch, ad-block / traffic-split flags (0.2)
+- ✅ **33 locations with flags + real ping** (TCP handshake to each country's official server; green/yellow/red) + search + ping sorting — Armenia-VPN style, but with real data, never fake
+- ✅ **Real per-app split tunneling**: pick installed apps (bypass tunnel / only-through tunnel) — the WireGuard-app feature
+- ✅ **Kill switch** + direct Always-on VPN settings shortcut (full internet cut when the tunnel drops)
+- ✅ **Auto-connect** on app launch (toggleable)
+- ✅ Smart mode, encrypted DNS, ad-block / local-routing flags (0.2)
 - ✅ Persian RTL-first UI + English, one tap apart
 - ✅ No analytics, no middle servers; keys stay on device (SharedPreferences)
 
