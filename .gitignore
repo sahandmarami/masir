@@ -1,0 +1,14 @@
+# Masir —GPLv3 (see LICENSE)
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+keystore/
+*.jks
+*.keystore
+# never commit signing material or secrets
+.secrets/
