@@ -14,9 +14,9 @@ class EngineRegistry(
 
     fun byId(id: String): MasirEngine? = engines.firstOrNull { it.info.id == id }
 
-    /** ترتیب تلاش برای failover؛ فقط موتورهای واقعاً در دسترس. */
+    /** ترتیب تلاش برای failover؛ فقط موتورهایی که واقعاً می‌توانند این درخواست را بدهند. */
     fun ordered(requested: VpnLocation?): List<MasirEngine> {
-        val available = engines.filter { it.info.available }
+        val available = engines.filter { it.info.available && it.canServe(requested) }
         return available
             .map { engine ->
                 var score = engine.info.priority

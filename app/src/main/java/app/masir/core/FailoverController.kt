@@ -76,6 +76,19 @@ class FailoverController(
         traceGlobal("بهترین مسیر را خودم پیدا می‌کنم", "I will find the best path myself")
 
         val order = registry.ordered(requested)
+        if (order.isEmpty()) {
+            // صادق‌گویی: هیچ موتوری این درخواست را نمی‌تواند — وانمود نکن که وصل شد
+            val fa = if (requested != null)
+                "کشور «${requested.titleFa}» فقط با تونل موزیلا قابل ارائه است — از تنظیمات لاگین کن"
+            else "هیچ مسیری در دسترس نبود"
+            val en = if (requested != null)
+                "“${requested.titleEn}” needs the Mozilla tunnel — log in from settings"
+            else "No path was reachable"
+            traceGlobal(fa, en)
+            _state.value = MasirState.Failed(fa, en)
+            shutdownInternal()
+            return
+        }
         var lastFailFa = "هیچ مسیری در دسترس نبود"
         var lastFailEn = "No path was reachable"
 
@@ -95,9 +108,10 @@ class FailoverController(
                     withContext(Dispatchers.IO) { engine.start(if (engine.info.supportsLocation) requested else null) }
 
                     _state.value = MasirState.Connecting(engine.info.id, "بررسی دادهٔ واقعی…", "checking real traffic…")
+                    // داوری فقط با دادهٔ واقعی: پروب موتور (rx از رله) + DoH روی تونل
                     var ok = false
                     repeat(PROBE_ATTEMPTS) {
-                        if (withContext(Dispatchers.IO) { engine.probe() }) ok = true
+                        if (withContext(Dispatchers.IO) { engine.probe() } && probe.check()) ok = true
                         else delay(PROBE_INTERVAL_MS)
                     }
                     if (!ok) throw IllegalStateException("probe failed")
@@ -148,12 +162,12 @@ class FailoverController(
             val engine = current ?: return
             val state = _state.value
             if (state is MasirState.Connected) {
-                var ok = withContext(Dispatchers.IO) { engine.probe() }
+                var ok = withContext(Dispatchers.IO) { engine.probe() } && probe.check()
                 if (!ok) {
                     // یک شکستِ تک‌لحظه‌ای را نکش؛ دو بار دیگر بپرس
                     repeat(2) {
                         delay(PROBE_INTERVAL_MS)
-                        ok = withContext(Dispatchers.IO) { engine.probe() }
+                        ok = withContext(Dispatchers.IO) { engine.probe() } && probe.check()
                     }
                     if (!ok) {
                         traceGlobal("مسیر قطع شد؛ تعویض بی‌سروصدا…", "path lost; switching silently…")

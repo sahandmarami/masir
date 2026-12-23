@@ -93,5 +93,8 @@ class ServerlistRepository(private val context: Context) {
 
         /** نام فارسی هر کشور — برای دادهٔ asset و لیست fallback مشترک است. */
         private val faByCode = FALLBACK.associate { it.code to it.fa }
+
+        /** نام فارسی کد کشور (برای موتور موزیلا و جاهای دیگر). */
+        fun faName(code: String): String? = faByCode[code.uppercase()]
     }
 }

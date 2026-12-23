@@ -62,6 +62,28 @@ class PrefsRepository(context: Context) {
         get() = sp.getInt(KEY_WARP_PORT, 0)
         set(value) = sp.edit().putInt(KEY_WARP_PORT, value).apply()
 
+    // ---------- موزیلا ----------
+
+    /** توکن لاگین (JWT از login/verify) — بدون آن هیچ تماس guardian ممکن نیست. */
+    var mozillaToken: String?
+        get() = sp.getString(KEY_MZ_TOKEN, null)
+        set(value) = sp.edit().putString(KEY_MZ_TOKEN, value).apply()
+
+    /** خلاصهٔ اکانت (ایمیل، وضعیت اشتراک، سقف دستگاه‌ها) — کش برای UI و انتخاب مسیر. */
+    var mozillaAccount: String?
+        get() = sp.getString(KEY_MZ_ACCOUNT, null)
+        set(value) = sp.edit().putString(KEY_MZ_ACCOUNT, value).apply()
+
+    /** دستگاه ثبت‌شدهٔ همین گوشی: کلید خصوصی WG + ipv4/ipv6 اختصاصی. */
+    var mozillaDevice: String?
+        get() = sp.getString(KEY_MZ_DEVICE, null)
+        set(value) = sp.edit().putString(KEY_MZ_DEVICE, value).apply()
+
+    /** کش لیست کشورها از guardian /servers. */
+    var mozillaServers: String?
+        get() = sp.getString(KEY_MZ_SERVERS, null)
+        set(value) = sp.edit().putString(KEY_MZ_SERVERS, value).apply()
+
     companion object {
         private const val KEY_LANG = "lang"
         private const val KEY_SMART = "smart_mode"
@@ -75,5 +97,9 @@ class PrefsRepository(context: Context) {
         private const val KEY_WARP = "warp_account"
         private const val KEY_LASTGOOD = "last_good_engine"
         private const val KEY_WARP_PORT = "warp_last_good_port"
+        private const val KEY_MZ_TOKEN = "mozilla_token"
+        private const val KEY_MZ_ACCOUNT = "mozilla_account"
+        private const val KEY_MZ_DEVICE = "mozilla_device"
+        private const val KEY_MZ_SERVERS = "mozilla_servers"
     }
 }

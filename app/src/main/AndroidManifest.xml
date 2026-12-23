@@ -26,6 +26,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Firefox-account login flow for the Mozilla tunnel (WebView + PKCE) -->
+        <activity
+            android:name=".ui.MozillaLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Masir"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- WireGuard GoBackend VPN service (owned by the WARP engine) -->
         <service
             android:name="com.wireguard.android.backend.GoBackend$VpnService"

@@ -16,6 +16,8 @@ import app.masir.core.Pinger
 import app.masir.core.PrefsRepository
 import app.masir.core.ServerlistRepository
 import app.masir.engine.EngineRegistry
+import app.masir.engine.MozillaApi
+import app.masir.engine.MozillaApiException
 import app.masir.engine.MozillaEngine
 import app.masir.engine.VpnLocation
 import app.masir.engine.WarpEngine
@@ -37,7 +39,11 @@ class MasirViewModel(app: Application) : AndroidViewModel(app) {
     private val trace = ConnectTrace()
     private val probe = HealthProbe { prefs.doh }
     private val registry = EngineRegistry(
-        listOf(MozillaEngine(serverlist), WarpEngine(app, prefs, trace), XrayEngine()),
+        listOf(
+            MozillaEngine(app, prefs, trace),
+            WarpEngine(app, prefs, trace),
+            XrayEngine(),
+        ),
     ) { prefs.lastGoodEngine }
 
     val controller = FailoverController(registry, trace, prefs, probe)
@@ -64,6 +70,40 @@ class MasirViewModel(app: Application) : AndroidViewModel(app) {
 
     val locations: List<VpnLocation> = serverlist.load()
     val warp: WarpEngine get() = registry.byId("warp") as WarpEngine
+    val mozilla: MozillaEngine get() = registry.byId("mozilla") as MozillaEngine
+
+    // ---------- نشست موزیلا ----------
+
+    var mzState by mutableStateOf(mozilla.sessionState()); private set
+    var mzChecking by mutableStateOf(false); private set
+
+    /** نتیجهٔ لاگین (از MozillaLoginActivity) → ذخیرهٔ توکن + نوسازی وضعیت اکانت. */
+    fun onMozillaLoginResult(token: String, email: String) {
+        mozilla.loginTokenHandled(token, MozillaApi.User(email, email, 5, true))
+        viewModelScope.launch {
+            mzChecking = true
+            try { mzState = mozilla.refreshSession() } catch (_: Exception) { mzState = mozilla.sessionState() }
+            finally { mzChecking = false }
+        }
+    }
+
+    /** دکمهٔ «بررسی وضعیت» — تماس واقعی account() برای اطمینان از اشتراک. */
+    fun refreshMozilla() {
+        viewModelScope.launch {
+            mzChecking = true
+            try { mzState = mozilla.refreshSession() }
+            catch (e: MozillaApiException) {
+                if (e.httpCode == 401) mzState = mozilla.sessionState() // توکن منقضی — پاک شده
+            }
+            catch (_: Exception) { }
+            finally { mzChecking = false }
+        }
+    }
+
+    fun logoutMozilla() {
+        mozilla.logout()
+        mzState = mozilla.sessionState()
+    }
 
     var lang by mutableStateOf(prefs.lang); private set
     var tab by mutableIntStateOf(0); private set

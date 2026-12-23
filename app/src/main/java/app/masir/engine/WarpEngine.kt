@@ -57,13 +57,28 @@ class WarpEngine(
     /** اگر کاربر هنوز اجازهٔ VPN نداده، اینتنت رضایت را برمی‌گرداند. */
     fun consentIntent(): Intent? = GoBackend.VpnService.prepare(context)
 
+    /** WARP تعیین کشور نمی‌پذیرد؛ اگر کاربر کشور مشخص کرده، وعدهٔ صادقانه فقط تونل موزیلاست. */
+    override fun canServe(location: VpnLocation?): Boolean = info.available && location == null
+
     override suspend fun locations(): List<VpnLocation> = emptyList()
 
     override suspend fun prepare() = withContext(Dispatchers.IO) {
         if (consentIntent() != null) throw IllegalStateException("vpn permission needed")
         if (prefs.warpAccount == null) {
-            register()
-            trace.event(info.id, "دستگاه ناشناس ثبت شد", "anonymous device registered")
+            try {
+                register()
+                trace.event(info.id, "دستگاه ناشناس ثبت شد", "anonymous device registered")
+            } catch (e: Exception) {
+                // یک بار دیگر امتحان کن؛ اگر باز نشد خطا با نامِ مرحله صادقانه بگو
+                try {
+                    register()
+                    trace.event(info.id, "دستگاه ناشناس ثبت شد (تلاش دوم)", "registered (attempt 2)")
+                } catch (e2: Exception) {
+                    throw IllegalStateException(
+                        "ثبت‌نام WARP مسدود شد — API کلادفلر پاسخ نمی‌دهد (${e2.message ?: "timeout"})",
+                    )
+                }
+            }
         }
         Unit
     }
@@ -78,6 +93,7 @@ class WarpEngine(
         val port = candidates[attemptCounter % candidates.size]
         attemptCounter++
         activePort = port
+        trace.event(info.id, "پورت UDP: $port", "UDP port: $port")
 
         val ifaceBuilder = com.wireguard.config.Interface.Builder()
             .addAddress(InetNetwork.parse("${account.v4}/32"))
@@ -112,7 +128,16 @@ class WarpEngine(
         if (state != Tunnel.State.UP) throw IllegalStateException("tunnel did not come up")
     }
 
-    override suspend fun probe(): Boolean = true // پروب سراسری controller معیار داوری است
+    /**
+     * پروب واقعی: تا زمانی که رله حتی یک بایت نفرستاده، تونل زنده نیست.
+     * (قبلاً همیشه true بود و کنترلر هم پروب واقعی را صدا نمی‌زد؛ همین باعث
+     * می‌شد روی شبکه‌های سیاه‌چالهٔ UDP اپ «متصل» را نشان دهد و کار نکند.)
+     */
+    override suspend fun probe(): Boolean {
+        val t = tunnel ?: return false
+        val st = runCatching { backend.getStatistics(t) }.getOrNull() ?: return false
+        return st.totalRx() > 0
+    }
 
     override suspend fun stop() = withContext(Dispatchers.IO) {
         tunnel?.let { runCatching { backend.setState(it, Tunnel.State.DOWN, null) } }

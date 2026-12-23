@@ -10,6 +10,13 @@ interface MasirEngine {
     /** فهرست لوکیشن‌هایی که موتور می‌پذیرد؛ خالی یعنی «خودکار». */
     suspend fun locations(): List<VpnLocation> = emptyList()
 
+    /**
+     * صادق‌گویی انتخابی: این موتور واقعاً می‌تواند این درخواست را ارائه دهد؟
+     * AUTO (location=null) یعنی «بدون تعیین کشور». موتوری که false بدهد از
+     * failover حذف می‌شود تا چیزی که نمی‌تواند بدهد، وعده داده نشود.
+     */
+    fun canServe(location: VpnLocation?): Boolean = info.available
+
     /** آماده‌سازی قبل از اتصال: ثبت‌نام، لاگین، دانلود کانفیگ. */
     suspend fun prepare(): Unit = Unit
 

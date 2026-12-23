@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.masir.core.ConnectTrace
 import app.masir.core.FailoverController
+import app.masir.engine.MozillaEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -666,14 +667,14 @@ fun SettingsScreen(vm: MasirViewModel) {
             SettingToggle(vm, vm.t("tAds"), vm.t("dAds"), vm.prefs.adblock) { vm.toggleAds(it) }
             Spacer(Modifier.height(14.dp))
             Text(vm.t("gEngines"), color = MasirColors.Muted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-            EngineCard(vm, "mozilla")
+            MozillaCard(vm)
             EngineCard(vm, "warp")
             EngineCard(vm, "xray")
             Spacer(Modifier.height(14.dp))
             Text(vm.t("gDemo"), color = MasirColors.Muted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
             Surface(shape = RoundedCornerShape(16.dp), color = MasirColors.Card, border = androidx.compose.foundation.BorderStroke(1.dp, MasirColors.Line), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(vm.t("appName") + " v0.1.1", color = MasirColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(vm.t("appName") + " v0.2.0", color = MasirColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text(vm.t("lic"), color = MasirColors.Muted, fontSize = 11.sp)
                     Text(vm.t("off"), color = MasirColors.Muted, fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
@@ -712,6 +713,104 @@ fun SettingAction(vm: MasirViewModel, title: String, desc: String, onClick: () -
             }
             Text(if (vm.lang == "fa") "‹" else "›", color = MasirColors.Muted, fontSize = 16.sp)
         }
+    }
+}
+
+/** کارت موتور موزیلا — وضعیت واقعی نشست از guardian API، با دکمه‌های لاگین/بررسی/خروج. */
+@Composable
+fun MozillaCard(vm: MasirViewModel) {
+    val context = LocalContext.current
+    val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) {
+            val token = r.data?.getStringExtra("token").orEmpty()
+            if (token.isNotBlank()) vm.onMozillaLoginResult(token, r.data?.getStringExtra("email").orEmpty())
+        }
+    }
+    val st = vm.mzState
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = MasirColors.Card,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MasirColors.Line),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (vm.lang == "fa") "تونل موزیلا" else "Mozilla tunnel",
+                        color = MasirColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        when (st) {
+                            is MozillaEngine.MzState.LoggedOut -> vm.t("mzLoggedOut")
+                            is MozillaEngine.MzState.LoggedIn ->
+                                if (st.subscriptionActive) vm.t("mzSubOk")
+                                else vm.t("mzSubNo")
+                        },
+                        color = MasirColors.Muted, fontSize = 10.5.sp,
+                    )
+                }
+                Surface(shape = CircleShape, color = when (st) {
+                    is MozillaEngine.MzState.LoggedOut -> Color(0x14F5A623)
+                    is MozillaEngine.MzState.LoggedIn ->
+                        if (st.subscriptionActive) Color(0x140D9488) else Color(0x14F5A623)
+                }) {
+                    Text(
+                        when (st) {
+                            is MozillaEngine.MzState.LoggedOut ->
+                                if (vm.lang == "fa") "لاگین‌نشده" else "signed out"
+                            is MozillaEngine.MzState.LoggedIn ->
+                                if (st.subscriptionActive)
+                                    (if (vm.lang == "fa") "فعال" else "live")
+                                else (if (vm.lang == "fa") "بدون اشتراک" else "no sub")
+                        },
+                        color = if (st is MozillaEngine.MzState.LoggedIn && st.subscriptionActive)
+                            MasirColors.Teal else MasirColors.Amber,
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            when (st) {
+                is MozillaEngine.MzState.LoggedOut -> MzPill(vm, vm.t("mzLogin")) {
+                    loginLauncher.launch(android.content.Intent(context, MozillaLoginActivity::class.java))
+                }
+                is MozillaEngine.MzState.LoggedIn -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.email, color = MasirColors.Text, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            st.deviceCount.toString().faDigits(vm.lang) + " " + vm.t("mzDevices"),
+                            color = MasirColors.Muted, fontSize = 10.5.sp,
+                        )
+                    }
+                    if (vm.mzChecking) Text(vm.t("mzChecking"), color = MasirColors.Teal, fontSize = 10.5.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        MzPill(vm, vm.t("mzCheck")) { vm.refreshMozilla() }
+                        Spacer(Modifier.width(8.dp))
+                        MzPill(vm, vm.t("mzLogout")) { vm.logoutMozilla() }
+                    }
+                }
+            }
+            if (st is MozillaEngine.MzState.LoggedOut) {
+                Spacer(Modifier.height(6.dp))
+                Text(vm.t("mzRelays"), color = MasirColors.Muted, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun MzPill(vm: MasirViewModel, title: String, onClick: () -> Unit) {
+    Surface(
+        shape = CircleShape, color = Color(0x140D9488),
+        modifier = Modifier.clickable { onClick() },
+    ) {
+        Text(
+            title, color = MasirColors.Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
     }
 }
 

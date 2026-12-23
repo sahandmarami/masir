@@ -33,7 +33,12 @@ object MasirStrings {
         "selCount" to "انتخاب‌شده", "sysApps" to "سیستمی",
         "lic" to "متن‌باز تحت GPLv3", "off" to "بدون تبلیغ · بدون ثبت اطلاعات · بدون سرور واسط",
         "langBtn" to "English", "consent" to "برای اولین اتصال، اجازهٔ VPN اندروید را تأیید کن",
-        "vNote" to "نسخهٔ 0.1.1 با موتور WARP واقعی (چرخش پورت) کار می‌کند؛ تونل موزیلا در 0.2 و Xray در 0.3 فعال می‌شود.",
+        "vNote" to "نسخهٔ 0.2.0: تونل موزیلا فعال شد (لاگین فایرفاکس با PKCE، رله‌های واقعی guardian API) و پروب سلامت WARP واقعی شد — اپ دیگر روی شبکهٔ سیاه‌چاله «متصل» را وانمود نمی‌کند. Xray در 0.3.",
+        "mzLogin" to "ورود با فایرفاکس", "mzLogout" to "خروج از حساب", "mzCheck" to "بررسی وضعیت اکانت",
+        "mzSubOk" to "اشتراک فعال است", "mzSubNo" to "اشتراک Mozilla VPN فعال نیست — این سرویس رسمی پولی است",
+        "mzLoggedOut" to "برای فعال شدن تونل موزیلا با حساب فایرفاکس وارد شو — نیازمند اشتراک Mozilla VPN",
+        "mzDevices" to "دستگاه", "mzRelays" to "رله‌های واقعی guardian API — با لاگین فعال می‌شود",
+        "mzChecking" to "در حال بررسی…",
     )
     val en: Map<String, String> = mapOf(
         "appName" to "Masir", "appSub" to "Simple outside, smart inside",
@@ -66,7 +71,12 @@ object MasirStrings {
         "selCount" to "selected", "sysApps" to "system",
         "lic" to "Open source under GPLv3", "off" to "No ads · No tracking · No middle servers",
         "langBtn" to "فارسی", "consent" to "Grant the Android VPN permission for the first connect",
-        "vNote" to "v0.1.1 ships a real WARP engine (with port hopping); Mozilla tunnel goes live in 0.2, Xray in 0.3.",
+        "vNote" to "v0.2.0: the Mozilla tunnel is live (Firefox login with PKCE, real guardian API relays) and the WARP health probe is now real — the app no longer pretends to be connected on black-holed networks. Xray lands in 0.3.",
+        "mzLogin" to "Sign in with Firefox", "mzLogout" to "Sign out", "mzCheck" to "Check account status",
+        "mzSubOk" to "Subscription active", "mzSubNo" to "No active Mozilla VPN subscription — this is a paid official service",
+        "mzLoggedOut" to "Sign in with your Firefox account to enable the Mozilla tunnel — requires a Mozilla VPN subscription",
+        "mzDevices" to "devices", "mzRelays" to "Real guardian API relays — enabled after login",
+        "mzChecking" to "Checking…",
     )
 
     fun t(lang: String, key: String): String = (if (lang == "fa") fa else en)[key] ?: key
